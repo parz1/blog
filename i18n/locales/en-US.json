@@ -951,6 +951,7 @@
     }
   },
   "introCard": {
+    "contact": "Contact",
     "avatarAlt": "Portrait of parz1",
     "name": {
       "phoneticFamily": "ZHOU",

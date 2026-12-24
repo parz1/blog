@@ -17,7 +17,9 @@ const visibleProjects = computed(() =>
 </script>
 
 <template>
-  <div class="home mx-auto grid items-start gap-y-10 px-5 pt-8 pb-16 sm:px-8">
+  <div
+    class="home mx-auto grid items-start gap-y-5 px-5 pt-5 pb-16 sm:px-8 lg:pt-8"
+  >
     <aside class="home__profile">
       <BaseIntroCard />
     </aside>

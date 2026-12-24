@@ -951,6 +951,7 @@
     }
   },
   "introCard": {
+    "contact": "联系方式",
     "avatarAlt": "parz1 的头像",
     "name": {
       "phoneticFamily": "Zhou",
