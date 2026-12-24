@@ -1,25 +1,32 @@
 <script setup lang="ts">
-// What changed lately, as one line of time: articles and the garden's concept
+// What changed lately, as one line of time: articles and garden
 // notes together, newest first. The month stands beside the line and stays in
-// view while its entries pass, so an entry only has to say its day. Each entry
-// is two lines: a title, and under it what it is and what it is about.
+// view while its entries pass, so an entry only has to say its day.
 //
-// The line grows by itself as the reader nears its end, and stops at the
-// first thing ever written here.
-const STEP = 12
+// Expand on request so the projects and tools below stay within reach.
+const STEP = 5
 
 const { locale, t } = useI18n()
 const localePath = useLocalePath()
 
 const { data: source } = await useAsyncData('home-latest', async () => {
-  const [articles, columns, concepts] = await Promise.all([
+  const [articles, columns, concepts, entities] = await Promise.all([
     querySiteContent('articles').order('published', 'DESC').all(),
     querySiteContent('columns').order('updated', 'DESC').all(),
-    querySiteContent('concepts').order('updated', 'DESC').all(),
+    querySiteContent('concepts')
+      .select('slug', 'lang', 'title', 'updated', 'summary')
+      .all(),
+    querySiteContent('entities')
+      .select('slug', 'lang', 'title', 'updated', 'summary')
+      .all(),
   ])
 
   // only what an entry shows travels with the page
   return {
+    notes: [
+      ...concepts.map((n) => ({ ...n, id: 'concepts/' + n.slug })),
+      ...entities.map((n) => ({ ...n, id: 'entities/' + n.slug })),
+    ],
     articles: articles.map(
       ({ slug, path, lang, title, description, kind, published }) => ({
         slug,
@@ -39,38 +46,17 @@ const { data: source } = await useAsyncData('home-latest', async () => {
         section.chapters.map((chapter) => chapter.articleSlug ?? null),
       ),
     })),
-    concepts: concepts.map(({ slug, lang, title, summary, updated }) => ({
-      slug,
-      lang,
-      title,
-      summary,
-      updated,
-    })),
   }
 })
 
-// one entry per slug, in the reader's language when there is one
 const localized = <T extends { slug?: string; path?: string; lang?: string }>(
   docs: T[],
-) => {
-  const code = normalizeContentLocale(locale.value)
-  const groups = new Map<string, T[]>()
-
-  for (const doc of docs) {
-    const key = doc.slug ?? doc.path
-
-    if (!key) continue
-    if (!groups.has(key)) groups.set(key, [])
-    groups.get(key)!.push(doc)
-  }
-
-  return Array.from(groups.values()).map(
-    (group) =>
-      group.find((doc) => doc.lang?.toLowerCase() === code) ??
-      group.find((doc) => doc.lang?.toLowerCase() === 'en') ??
-      group[0]!,
+) =>
+  localizedHomeItems(
+    docs,
+    normalizeContentLocale(locale.value),
+    (doc) => doc.slug ?? doc.path ?? '',
   )
-}
 
 // The kinds of thing that can stand on the line. Each has its own mark and
 // tone (see the styles), and the legend lists them in this order; a new kind,
@@ -97,6 +83,14 @@ type Entry = {
   series?: { label: string; to: string }
   about?: string
 }
+
+const notes = computed(() =>
+  localizedHomeItems(
+    source.value?.notes ?? [],
+    normalizeContentLocale(locale.value),
+    (n) => n.id,
+  ).toSorted((a, b) => b.updated.localeCompare(a.updated)),
+)
 
 const entries = computed<Entry[]>(() => {
   const columns = localized(source.value?.columns ?? [])
@@ -143,12 +137,12 @@ const entries = computed<Entry[]>(() => {
   // does not push the articles off the line
   const days = new Map<string, Entry>()
 
-  for (const concept of localized(source.value?.concepts ?? [])) {
-    const day = concept.updated.slice(0, 10)
+  for (const note of notes.value) {
+    const day = note.updated.slice(0, 10)
     const item = {
-      title: concept.title,
-      to: localePath(`/concepts/${concept.slug}`),
-      lang: toHtmlLang(concept.lang),
+      title: note.title,
+      to: localePath('/' + note.id),
+      lang: toHtmlLang(note.lang),
     }
     const entry = days.get(day)
 
@@ -159,14 +153,14 @@ const entries = computed<Entry[]>(() => {
       days.set(day, {
         key: `note:${day}`,
         kind: 'note',
-        at: new Date(concept.updated).getTime(),
+        at: new Date(note.updated).getTime(),
         items: [item],
-        about: concept.summary,
+        about: note.summary,
       })
   }
 
   return [...articles, ...days.values()]
-    .filter((entry) => Number.isFinite(entry.at))
+    .filter((entry) => Number.isFinite(entry.at) && entry.at > 0)
     .toSorted((a, b) => b.at - a.at)
 })
 
@@ -178,7 +172,10 @@ const legend = computed(() =>
   KINDS.map((kind) => ({
     kind,
     label: t(`home.timeline.kinds.${kind}`),
-    count: entries.value.filter((entry) => entry.kind === kind).length,
+    count:
+      kind === 'note'
+        ? notes.value.length
+        : entries.value.filter((entry) => entry.kind === kind).length,
     on: active.value.includes(kind),
   })).filter((item) => item.count),
 )
@@ -230,63 +227,37 @@ const months = computed(() => {
   return groups
 })
 
-// The foot of the line asks for the next stretch whenever it comes near the
-// window, and keeps asking while it is still in reach.
-const foot = ref<HTMLElement | null>(null)
-let watcher: IntersectionObserver | undefined
-
-onMounted(() => {
-  watcher = new IntersectionObserver(
-    async ([sighting]) => {
-      if (!sighting?.isIntersecting || done.value || !foot.value) return
-
-      shown.value += STEP
-      await nextTick()
-      // seen again from where it now stands, in case it is still in reach
-      watcher?.unobserve(foot.value)
-      if (!done.value) watcher?.observe(foot.value)
-    },
-    { rootMargin: '0px 0px 400px 0px' },
-  )
-
-  if (foot.value && !done.value) watcher.observe(foot.value)
-})
-
-// a different selection is a different line: back to its first stretch
-watch(active, async () => {
+watch(active, () => {
   shown.value = STEP
-  await nextTick()
-  if (!foot.value) return
-  watcher?.unobserve(foot.value)
-  if (!done.value) watcher?.observe(foot.value)
 })
-
-onBeforeUnmount(() => watcher?.disconnect())
 </script>
 
 <template>
-  <div class="timeline-scope">
-    <!-- what the marks mean; each is a switch for its kind -->
-    <div
-      class="timeline__legend"
-      role="group"
-      :aria-label="t('home.timeline.legend')"
-    >
-      <button
-        v-for="item in legend"
-        :key="item.kind"
-        type="button"
-        class="timeline__switch"
-        :data-kind="item.kind"
-        :aria-pressed="item.on"
-        @click="toggle(item.kind)"
+  <section class="timeline-scope">
+    <div class="timeline__header">
+      <h2 class="font-serif text-2xl font-semibold text-highlighted">
+        {{ t('home.latestActivities') }}
+      </h2>
+      <div
+        class="timeline__legend"
+        role="group"
+        :aria-label="t('home.timeline.legend')"
       >
-        <UIcon :name="ICONS[item.kind]" class="timeline__mark" />
-        {{ item.label }}
-        <span class="timeline__count">{{ item.count }}</span>
-      </button>
+        <button
+          v-for="item in legend"
+          :key="item.kind"
+          type="button"
+          class="timeline__switch"
+          :data-kind="item.kind"
+          :aria-pressed="item.on"
+          @click="toggle(item.kind)"
+        >
+          <UIcon :name="ICONS[item.kind]" class="timeline__mark" />
+          <span class="timeline__label">{{ item.label }}</span>
+          <span class="timeline__count">{{ item.count }}</span>
+        </button>
+      </div>
     </div>
-
     <div class="timeline">
       <!-- the part of the line already read, with a point at its tip -->
       <span class="timeline__walked" aria-hidden="true" />
@@ -316,7 +287,11 @@ onBeforeUnmount(() => watcher?.disconnect())
               <div class="timeline__body">
                 <p class="timeline__title">
                   <template v-for="(item, index) in entry.items" :key="item.to">
-                    <span v-if="index" class="timeline__gap" aria-hidden="true">
+                    <span
+                      v-if="index"
+                      class="timeline__gap hidden sm:inline"
+                      aria-hidden="true"
+                    >
                       ·
                     </span>
                     <NuxtLink :to="item.to" :lang="item.lang">
@@ -324,7 +299,10 @@ onBeforeUnmount(() => watcher?.disconnect())
                     </NuxtLink>
                   </template>
                 </p>
-                <p class="timeline__about">
+                <p
+                  class="timeline__about"
+                  :class="{ 'sr-only': !entry.about && !entry.series }"
+                >
                   <span class="timeline__kind">
                     {{ t(`home.timeline.kinds.${entry.kind}`) }}
                   </span>
@@ -345,21 +323,29 @@ onBeforeUnmount(() => watcher?.disconnect())
         </section>
       </template>
 
-      <div ref="foot" class="timeline__foot">
+      <div class="timeline__foot">
+        <button
+          v-if="!done"
+          type="button"
+          class="inline-flex cursor-pointer items-center gap-2 hover:text-highlighted"
+          @click="shown += STEP"
+        >
+          {{ t('home.timeline.showMore') }}<UIcon name="i-lucide-arrow-down" />
+        </button>
         <template v-if="done">
           <span class="timeline__knot" aria-hidden="true" />
           {{ t('home.timeline.start') }}
         </template>
       </div>
     </div>
-  </div>
+  </section>
 </template>
 
 <style scoped>
 /* The line stands a month's width in from the left; on a phone it stands at
    the edge and the month sits above its entries instead of beside them. */
 .timeline-scope {
-  --rail: 0px;
+  --rail: 0.25rem;
   --ink: var(--ui-text-highlighted);
   --quiet: var(--ui-text-muted);
   --faint: var(--ui-text-dimmed);
@@ -368,6 +354,7 @@ onBeforeUnmount(() => watcher?.disconnect())
 }
 
 .timeline {
+  --foot-height: 2.5rem;
   position: relative;
   view-timeline: --timeline-reading block;
 }
@@ -377,7 +364,7 @@ onBeforeUnmount(() => watcher?.disconnect())
   content: '';
   position: absolute;
   top: 0;
-  bottom: 0.75rem;
+  bottom: calc(var(--foot-height) / 2);
   left: var(--rail);
   width: 1px;
   background: var(--line);
@@ -407,10 +394,7 @@ onBeforeUnmount(() => watcher?.disconnect())
   z-index: 2;
   margin-bottom: 0.75rem;
   padding-left: 1.5rem;
-  font-size: 0.75rem;
-  font-variant-numeric: tabular-nums;
   letter-spacing: 0.08em;
-  color: var(--faint);
 }
 
 .timeline__year:not(:first-of-type) {
@@ -434,9 +418,9 @@ onBeforeUnmount(() => watcher?.disconnect())
 .timeline__entries {
   display: flex;
   flex-direction: column;
-  gap: 1.25rem;
+  gap: 1.625rem;
   margin: 0 0 0 var(--rail);
-  padding: 0.375rem 0 2.5rem 1.5rem;
+  padding: 0.25rem 0 2.25rem 1.5rem;
   list-style: none;
 }
 
@@ -445,7 +429,7 @@ onBeforeUnmount(() => watcher?.disconnect())
   /* above the read part of the line, so its icon's disc interrupts that too */
   z-index: 2;
   display: grid;
-  grid-template-columns: 2.75rem minmax(0, 1fr);
+  grid-template-columns: 2.625rem minmax(0, 1fr);
   align-items: baseline;
 }
 
@@ -474,7 +458,7 @@ onBeforeUnmount(() => watcher?.disconnect())
 
 .timeline__pin {
   position: absolute;
-  top: 0.0625rem;
+  top: 0.125rem;
   left: calc(-1.5rem - 0.6875rem);
   display: grid;
   place-items: center;
@@ -489,59 +473,70 @@ onBeforeUnmount(() => watcher?.disconnect())
   transform: scale(1.2);
 }
 
+.timeline__header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 0.5rem 1.5rem;
+  padding-bottom: 0.625rem;
+  border-bottom: 1px solid var(--line);
+  margin-bottom: 1.5rem;
+}
+
 .timeline__legend {
   display: flex;
   flex-wrap: wrap;
-  gap: 0.5rem;
-  margin-bottom: 1.5rem;
+  gap: 0 1.5rem;
 }
 
 .timeline__switch {
   display: inline-flex;
   align-items: center;
-  gap: 0.5rem;
-  min-height: 2.25rem;
-  padding: 0 0.875rem;
-  border: 1px solid var(--line);
-  border-radius: 999px;
-  font-size: 0.8125rem;
+  gap: 0.375rem;
+  min-height: 2.5rem;
+  font-size: 0.875rem;
   color: var(--ui-text-toned);
   cursor: pointer;
-  transition:
-    border-color 0.2s ease,
-    color 0.2s ease,
-    opacity 0.2s ease;
-}
-
-.timeline__switch:hover {
-  border-color: var(--ui-border-accented);
-  color: var(--ink);
+  transition: color 0.18s ease;
 }
 
 .timeline__switch:focus-visible {
   outline: 2px solid var(--ui-primary);
-  outline-offset: 2px;
+  outline-offset: 3px;
+  border-radius: 0.125rem;
 }
 
-/* switched off: the mark loses its tone and the label is struck through */
-.timeline__switch[aria-pressed='false'] {
-  color: var(--faint);
+.timeline__switch[aria-pressed='false'],
+.timeline__switch[aria-pressed='false'] .timeline__mark {
+  color: var(--quiet);
+}
+
+.timeline__switch[aria-pressed='false'] .timeline__label {
   text-decoration: line-through;
 }
 
-.timeline__switch[aria-pressed='false'] > .timeline__mark {
-  color: var(--faint);
+.timeline__switch:hover {
+  color: var(--ink);
 }
 
-.timeline__count {
+.timeline__switch[aria-pressed='true']:hover .timeline__label {
+  text-decoration: underline;
+  text-decoration-color: var(--tone);
+  text-underline-offset: 0.35rem;
+}
+
+.timeline__count,
+.timeline__day,
+.timeline__year {
+  font-family: var(--font-mono);
+  font-size: 0.75rem;
   font-variant-numeric: tabular-nums;
-  color: var(--faint);
+  color: var(--quiet);
 }
 
 .timeline__day {
-  font-size: 0.75rem;
-  font-variant-numeric: tabular-nums;
-  color: var(--faint);
+  white-space: nowrap;
 }
 
 .timeline__body {
@@ -550,15 +545,21 @@ onBeforeUnmount(() => watcher?.disconnect())
 
 .timeline__title {
   font-family: var(--font-serif);
-  font-size: 1.0625rem;
-  font-weight: 500;
-  line-height: 1.45;
+  font-size: 1.125rem;
+  font-weight: 600;
+  line-height: 1.55;
+  overflow-wrap: anywhere;
   color: var(--ink);
   text-wrap: pretty;
 }
 
 .timeline__title a {
   transition: color 0.2s ease;
+}
+
+.timeline__title a:only-child {
+  display: block;
+  width: fit-content;
 }
 
 .timeline__title a:hover,
@@ -569,13 +570,15 @@ onBeforeUnmount(() => watcher?.disconnect())
 /* devlogs are set lighter than articles, and the knowledge base's notes in
    the plain face, a size down: they are entries in a reference, not pieces */
 [data-kind='log'] .timeline__title {
-  font-weight: 400;
+  font-size: 1.0625rem;
+  font-weight: 500;
 }
 
 [data-kind='note'] .timeline__title {
   font-family: var(--font-sans);
   font-size: 0.9375rem;
-  line-height: 1.6;
+  font-weight: 500;
+  line-height: 1.65;
 }
 
 .timeline__gap {
@@ -584,13 +587,21 @@ onBeforeUnmount(() => watcher?.disconnect())
 }
 
 .timeline__about {
-  margin-top: 0.125rem;
+  margin-top: 0.3rem;
   overflow: hidden;
-  font-size: 0.8125rem;
-  line-height: 1.6;
+  font-size: 0.84375rem;
+  line-height: 1.7;
   color: var(--quiet);
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+[data-kind='post'] .timeline__about {
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  white-space: normal;
+  overflow-wrap: anywhere;
 }
 
 .timeline__kind {
@@ -607,11 +618,15 @@ onBeforeUnmount(() => watcher?.disconnect())
   position: relative;
   display: flex;
   align-items: center;
-  min-height: 1.5rem;
+  min-height: var(--foot-height);
   margin-left: var(--rail);
   padding-left: 1.5rem;
   font-size: 0.8125rem;
   color: var(--quiet);
+}
+
+.timeline__foot button {
+  min-height: var(--foot-height);
 }
 
 .timeline__knot {
@@ -628,7 +643,26 @@ onBeforeUnmount(() => watcher?.disconnect())
   display: none;
 }
 
-@media (min-width: 640px) {
+@media (width < 40rem) {
+  .timeline__header {
+    flex-direction: column;
+    align-items: flex-start;
+    margin-bottom: 1rem;
+  }
+  .timeline__legend {
+    column-gap: 1rem;
+  }
+  .timeline__entries {
+    padding-bottom: 1.5rem;
+  }
+  .timeline__title {
+    display: grid;
+    justify-items: start;
+    gap: 0.375rem;
+  }
+}
+
+@media (min-width: 40rem) {
   .timeline-scope {
     --rail: 5.5rem;
   }
@@ -716,7 +750,7 @@ onBeforeUnmount(() => watcher?.disconnect())
   }
 
   to {
-    height: 100%;
+    height: calc(100% - var(--foot-height) / 2);
   }
 }
 

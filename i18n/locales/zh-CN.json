@@ -496,6 +496,7 @@
     "gallery": "画廊"
   },
   "home": {
+    "project": "正在创造",
     "latestActivities": "最新动态",
     "latestActivitiesDescription": "文章、札记和花园笔记的最近更新",
     "profile": {
@@ -508,28 +509,10 @@
       },
       "identity": "东京大学 GSII / III 修士",
       "location": "东京",
-      "summary": "我做 AI-native 应用、开发者工具和以人为中心的系统，把研究、交互和真实落地连接起来。",
+      "summary": "研究上，我用语音、面部表情这类多模态数据估计人的状态，看它怎么随时间变化。研究之外我写软件，多半是自己每天想用的工具。",
       "note": "现在最关心的问题是：AI 如何进入人的记忆、工作、研究和日常思考。",
       "actions": {
         "about": "了解更多"
-      },
-      "focus": {
-        "heading": "我正在做",
-        "items": {
-          "personalDevelopment": {
-            "title": "个人开发",
-            "description": "从自己每天想用的东西出发，开发并持续完善支持生活与学习的工具。",
-            "action": "查看产品"
-          },
-          "research": {
-            "title": "研究",
-            "description": "利用多模态数据推定与分析人的状态，探索如何捕捉和理解状态的变化。"
-          },
-          "engineering": {
-            "title": "工程",
-            "description": "用全栈和本地 AI pipeline 快速做 0 到 1 原型，让想法真正可用。"
-          }
-        }
       },
       "tech": {
         "heading": "我正在使用这些",
@@ -549,102 +532,17 @@
           "research": "研究工具",
           "workflow": "工作流"
         },
-        "items": {
-          "python": {
-            "description": "研究实验、数据处理、本地 AI pipeline 和快速验证想法的主力语言。"
-          },
-          "colab": {
-            "description": "临时实验、模型验证和远程 GPU notebook 的轻量入口。"
-          },
-          "jupyter": {
-            "description": "把数据探索、实验过程和可复现分析放在同一个上下文里。"
-          },
-          "pytorch": {
-            "description": "做多模态识别、原型模型和实验训练时最常用的深度学习框架。"
-          },
-          "numpy": {
-            "description": "处理实验数据、信号特征和模型前后处理时的基础工具。"
-          },
-          "typescript": {
-            "description": "主要用来组织产品原型、前端状态和可维护的系统边界。"
-          },
-          "react": {
-            "description": "做交互密度更高的界面，尤其是工具型产品和实验原型。"
-          },
-          "rust": {
-            "description": "偏向本地性能、桌面应用和需要稳定边界的系统部分。"
-          },
-          "next": {
-            "description": "用于需要内容、产品体验和服务端能力结合的 Web 应用。"
-          },
-          "node": {
-            "description": "连接 API、脚本、数据处理和快速工程原型的日常运行时。"
-          },
-          "docker": {
-            "description": "把研究环境、服务依赖和部署流程整理成可复现的形态。"
-          },
-          "vue": {
-            "description": "博客和内容系统里常用的 UI 层，也适合快速做轻量交互。"
-          },
-          "nuxt": {
-            "description": "支撑这个站点的框架，用来处理内容、国际化和页面体验。"
-          },
-          "javascript": {
-            "description": "快速验证想法、浏览器实验和小工具脚本的基础语言。"
-          },
-          "expo": {
-            "description": "做移动端 AI workflow 和跨平台原型时最快的入口之一。"
-          },
-          "tauri": {
-            "description": "适合做本地优先、轻量桌面和本地 AI pipeline 的应用外壳。"
-          },
-          "zotero": {
-            "description": "研究阅读、引用管理和长期知识整理的核心工具。"
-          },
-          "obsidian": {
-            "description": "承接个人知识、项目笔记和长期记忆系统的工作台。"
-          },
-          "cplusplus": {
-            "description": "在本地 AI、音视频和性能敏感模块里仍然很重要。"
-          },
-          "turborepo": {
-            "description": "管理多应用、多包原型，让产品和工具链能一起迭代。"
-          },
-          "tailwind": {
-            "description": "把界面样式快速落地，同时保持工具型 UI 的一致性。"
-          },
-          "gitea": {
-            "description": "偏自托管的代码与协作基础设施，适合个人系统的长期维护。"
-          },
-          "vite": {
-            "description": "快速启动前端实验和组件原型，减少从想法到界面的等待。"
-          },
-          "electron": {
-            "description": "在需要成熟桌面能力和 Web 技术栈时仍然很实用。"
-          },
-          "reactNative": {
-            "description": "连接移动端交互、记录场景和个人工作流的跨平台方案。"
-          },
-          "vscode": {
-            "description": "日常工程、AI 辅助开发和研究代码整理的主编辑器。"
-          },
-          "xcode": {
-            "description": "做 iOS 相关原型、真机调试和移动端体验验证时会用到。"
-          },
-          "postman": {
-            "description": "验证 API、调试服务边界和整理接口工作流的工具。"
-          }
-        },
         "hint": "指一个看看，或者拖着玩"
       }
     },
     "timeline": {
+      "showMore": "更多动态",
       "start": "这条线从这里开始",
       "legend": "按类型筛选",
       "kinds": {
         "post": "文章",
         "log": "札记",
-        "note": "知识库"
+        "note": "数字花园"
       }
     },
     "places": {

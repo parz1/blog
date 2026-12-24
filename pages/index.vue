@@ -1,33 +1,72 @@
 <script setup lang="ts">
-const { t } = useI18n()
+const { t, locale } = useI18n()
+const localePath = useLocalePath()
+const { data: projects } = await useAsyncData('home-projects', () =>
+  querySiteContent('projects')
+    .order('updated', 'DESC')
+    .select('slug', 'lang', 'title', 'summary')
+    .all(),
+)
+const visibleProjects = computed(() =>
+  localizedHomeItems(
+    projects.value ?? [],
+    normalizeContentLocale(locale.value),
+    (p) => p.slug,
+  ),
+)
 </script>
 
 <template>
-  <div class="w-screen flex flex-col lg:flex-row">
-    <!-- 左侧固定区域 -->
-    <div
-      class="w-full lg:flex lg:flex-col lg:items-end lg:w-[25%] ml-0 lg:ml-[10%] h-full pt-24 lg:fixed left-0 top-0 lg:overflow-y-auto lg:pb-6 [scrollbar-width:none]"
-    >
+  <div class="home mx-auto grid items-start gap-y-10 px-5 pt-8 pb-16 sm:px-8">
+    <aside class="home__profile">
       <BaseIntroCard />
-    </div>
-
-    <!-- 右侧自适应区域 -->
-    <div
-      class="w-full md:w-[80%] lg:ml-[40%] grow flex flex-col justify-start items-start md:items-center lg:items-start"
-    >
+    </aside>
+    <div class="min-w-0 lg:-mt-2">
       <HomeProfileIntro />
-      <section class="mt-12 w-full max-w-2xl px-4 sm:px-0 xl:max-w-3xl">
-        <div class="mb-5">
-          <h2
-            class="text-4xl font-semibold font-serif leading-tight text-gray-900 dark:text-gray-50"
+      <LatestActivitiesPreview class="mt-10" />
+      <section v-if="visibleProjects.length" class="mt-10">
+        <h2 class="mb-4 font-serif text-2xl font-semibold text-highlighted">
+          {{ t('home.project') }}
+        </h2>
+        <div class="grid gap-6 sm:grid-cols-2">
+          <NuxtLink
+            v-for="project in visibleProjects"
+            :key="project.slug"
+            :to="localePath('/projects/' + project.slug)"
+            class="group border-t border-default pt-4"
           >
-            {{ t('home.latestActivities') }}
-          </h2>
+            <h3
+              class="flex items-center gap-2 font-serif text-xl font-medium text-highlighted group-hover:text-emerald-600"
+            >
+              {{ project.title
+              }}<UIcon class="size-4" name="i-lucide-arrow-up-right" />
+            </h3>
+            <p class="mt-1 text-sm leading-6 text-muted">
+              {{ project.summary }}
+            </p>
+          </NuxtLink>
         </div>
-        <LatestActivitiesPreview />
       </section>
+      <LazyHomeTools hydrate-on-visible />
     </div>
   </div>
 </template>
 
-<style lang="scss" scoped></style>
+<style scoped>
+.home {
+  max-width: 46rem;
+}
+@media (min-width: 64rem) {
+  .home {
+    /* Keep both columns in the same centred frame, including the gutters. */
+    max-width: calc(15rem + 5.75rem + 48rem + 4rem);
+    grid-template-columns: 15rem minmax(0, 48rem);
+    column-gap: 3rem;
+    justify-content: space-between;
+  }
+  .home__profile {
+    position: sticky;
+    top: calc(var(--ui-header-height) + 2rem);
+  }
+}
+</style>
